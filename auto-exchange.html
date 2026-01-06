@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebRTC 自動交換範例 - 同頁面雙 Peer</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+            min-height: 100vh;
+            color: #eee;
+            padding: 20px;
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 10px;
+            color: #00ff88;
+            font-size: 28px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #888;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        /* 架構說明 */
+        .architecture {
+            background: linear-gradient(135deg, #1a1a3e 0%, #2d2d5a 100%);
+            border-radius: 16px;
+            padding: 25px;
+            margin-bottom: 30px;
+            border: 2px solid #444;
+            text-align: center;
+        }
+
+        .architecture h2 {
+            color: #00ff88;
+            margin-bottom: 20px;
+        }
+
+        .arch-diagram {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 30px;
+            flex-wrap: wrap;
+            font-size: 14px;
+        }
+
+        .peer-box {
+            background: #0a0a1a;
+            padding: 20px 30px;
+            border-radius: 12px;
+            border: 2px solid #00d4ff;
+        }
+
+        .peer-box.peer-b {
+            border-color: #ff6b6b;
+        }
+
+        .peer-box h3 {
+            color: #00d4ff;
+            margin-bottom: 10px;
+        }
+
+        .peer-box.peer-b h3 {
+            color: #ff6b6b;
+        }
+
+        .exchange-arrow {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: #00ff88;
+            font-size: 12px;
+        }
+
+        .exchange-arrow .arrow {
+            font-size: 24px;
+            margin: 5px 0;
+        }
+
+        /* 視訊區域 */
+        .video-section {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        @media (max-width: 900px) {
+            .video-section {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .video-container {
+            background: linear-gradient(135deg, #1a1a3e 0%, #2d2d5a 100%);
+            border-radius: 16px;
+            padding: 20px;
+            border: 3px solid #00d4ff;
+        }
+
+        .video-container.peer-b {
+            border-color: #ff6b6b;
+        }
+
+        .video-container h2 {
+            color: #00d4ff;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .video-container.peer-b h2 {
+            color: #ff6b6b;
+        }
+
+        .video-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        .video-wrapper {
+            position: relative;
+        }
+
+        .video-wrapper label {
+            display: block;
+            font-size: 12px;
+            color: #888;
+            margin-bottom: 5px;
+        }
+
+        video {
+            width: 100%;
+            height: 180px;
+            background: #000;
+            border-radius: 8px;
+            object-fit: cover;
+        }
+
+        .status-bar {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            font-size: 12px;
+        }
+
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #666;
+        }
+
+        .status-dot.connected { background: #00ff88; }
+        .status-dot.connecting { background: #ffaa00; }
+        .status-dot.failed { background: #ff6b6b; }
+
+        /* 控制面板 */
+        .control-panel {
+            background: linear-gradient(135deg, #1a1a3e 0%, #2d2d5a 100%);
+            border-radius: 16px;
+            padding: 25px;
+            margin-bottom: 30px;
+            border: 2px solid #00ff88;
+            text-align: center;
+        }
+
+        .control-panel h2 {
+            color: #00ff88;
+            margin-bottom: 20px;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+
+        button {
+            background: linear-gradient(135deg, #00ff88 0%, #00cc66 100%);
+            color: #000;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 16px;
+            transition: all 0.3s ease;
+        }
+
+        button:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(0, 255, 136, 0.4);
+        }
+
+        button:disabled {
+            background: #444;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        button.secondary {
+            background: linear-gradient(135deg, #00d4ff 0%, #0099cc 100%);
+        }
+
+        button.danger {
+            background: linear-gradient(135deg, #ff6b6b 0%, #cc5555 100%);
+        }
+
+        /* 流程時間軸 */
+        .timeline {
+            background: #0a0a1a;
+            border-radius: 12px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+
+        .timeline h3 {
+            color: #00ff88;
+            margin-bottom: 15px;
+            font-size: 14px;
+        }
+
+        .timeline-steps {
+            display: flex;
+            justify-content: space-between;
+            position: relative;
+        }
+
+        .timeline-steps::before {
+            content: '';
+            position: absolute;
+            top: 15px;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: #333;
+        }
+
+        .timeline-step {
+            position: relative;
+            z-index: 1;
+            text-align: center;
+            flex: 1;
+        }
+
+        .timeline-step .dot {
+            width: 30px;
+            height: 30px;
+            background: #333;
+            border-radius: 50%;
+            margin: 0 auto 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+
+        .timeline-step.active .dot {
+            background: #ffaa00;
+            color: #000;
+            animation: pulse 1s infinite;
+        }
+
+        .timeline-step.done .dot {
+            background: #00ff88;
+            color: #000;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.2); }
+        }
+
+        .timeline-step .label {
+            font-size: 11px;
+            color: #888;
+        }
+
+        .timeline-step.active .label,
+        .timeline-step.done .label {
+            color: #fff;
+        }
+
+        /* 日誌區域 */
+        .log-section {
+            background: linear-gradient(135deg, #1a1a3e 0%, #2d2d5a 100%);
+            border-radius: 16px;
+            padding: 20px;
+            border: 2px solid #444;
+        }
+
+        .log-section h3 {
+            color: #00ff88;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .log-section h3 button {
+            padding: 5px 15px;
+            font-size: 12px;
+        }
+
+        #log {
+            background: #000;
+            border-radius: 8px;
+            padding: 15px;
+            height: 250px;
+            overflow-y: auto;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 12px;
+            line-height: 1.8;
+        }
+
+        .log-peer-a { color: #00d4ff; }
+        .log-peer-b { color: #ff6b6b; }
+        .log-success { color: #00ff88; }
+        .log-warning { color: #ffaa00; }
+        .log-error { color: #ff4444; }
+        .log-sdp { color: #ff88ff; }
+        .log-ice { color: #88ffff; }
+        .log-system { color: #888; }
+
+        /* SDP 預覽 */
+        .sdp-preview {
+            background: #0a0a1a;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 15px;
+            display: none;
+        }
+
+        .sdp-preview.show {
+            display: block;
+        }
+
+        .sdp-preview h4 {
+            color: #ff88ff;
+            margin-bottom: 10px;
+            font-size: 13px;
+        }
+
+        .sdp-content {
+            background: #000;
+            padding: 10px;
+            border-radius: 6px;
+            font-family: 'Consolas', monospace;
+            font-size: 10px;
+            max-height: 150px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+            color: #aaa;
+        }
+
+        /* 說明 */
+        .info-box {
+            background: #1a1a3e;
+            border-left: 4px solid #00ff88;
+            padding: 15px;
+            margin-top: 20px;
+            border-radius: 0 8px 8px 0;
+        }
+
+        .info-box h4 {
+            color: #00ff88;
+            margin-bottom: 10px;
+        }
+
+        .info-box p {
+            color: #aaa;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+
+        .info-box code {
+            background: #000;
+            padding: 2px 6px;
+            border-radius: 4px;
+            color: #00d4ff;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔄 WebRTC 自動交換範例</h1>
+        <p class="subtitle">同一頁面模擬兩個 Peer，自動完成 SDP 和 ICE 交換</p>
+
+        <!-- 架構說明 -->
+        <div class="architecture">
+            <h2>📐 架構示意</h2>
+            <div class="arch-diagram">
+                <div class="peer-box">
+                    <h3>🔵 Peer A (發起方)</h3>
+                    <p>createOffer()</p>
+                    <p>setLocalDescription()</p>
+                </div>
+                <div class="exchange-arrow">
+                    <span>Offer SDP</span>
+                    <span class="arrow">→</span>
+                    <span class="arrow">←</span>
+                    <span>Answer SDP</span>
+                </div>
+                <div class="peer-box peer-b">
+                    <h3>🔴 Peer B (接收方)</h3>
+                    <p>setRemoteDescription()</p>
+                    <p>createAnswer()</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 控制面板 -->
+        <div class="control-panel">
+            <h2>🎮 控制面板</h2>
+            <div class="button-group">
+                <button id="btnStart" onclick="startConnection()">
+                    🚀 一鍵啟動連線
+                </button>
+                <button id="btnStep" onclick="stepByStep()" class="secondary">
+                    👣 逐步執行
+                </button>
+                <button id="btnReset" onclick="resetAll()" class="danger">
+                    🔄 重置
+                </button>
+            </div>
+
+            <!-- 流程時間軸 -->
+            <div class="timeline">
+                <h3>📋 連線流程</h3>
+                <div class="timeline-steps">
+                    <div class="timeline-step" id="tl-media">
+                        <div class="dot">1</div>
+                        <div class="label">取得媒體</div>
+                    </div>
+                    <div class="timeline-step" id="tl-offer">
+                        <div class="dot">2</div>
+                        <div class="label">建立 Offer</div>
+                    </div>
+                    <div class="timeline-step" id="tl-send-offer">
+                        <div class="dot">3</div>
+                        <div class="label">傳送 Offer</div>
+                    </div>
+                    <div class="timeline-step" id="tl-answer">
+                        <div class="dot">4</div>
+                        <div class="label">建立 Answer</div>
+                    </div>
+                    <div class="timeline-step" id="tl-send-answer">
+                        <div class="dot">5</div>
+                        <div class="label">傳送 Answer</div>
+                    </div>
+                    <div class="timeline-step" id="tl-ice">
+                        <div class="dot">6</div>
+                        <div class="label">ICE 交換</div>
+                    </div>
+                    <div class="timeline-step" id="tl-connected">
+                        <div class="dot">7</div>
+                        <div class="label">連線成功</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 視訊區域 -->
+        <div class="video-section">
+            <!-- Peer A -->
+            <div class="video-container">
+                <h2>🔵 Peer A (發起方 / Caller)</h2>
+                <div class="video-grid">
+                    <div class="video-wrapper">
+                        <label>📹 本地視訊</label>
+                        <video id="localVideoA" autoplay muted playsinline></video>
+                    </div>
+                    <div class="video-wrapper">
+                        <label>📺 來自 Peer B</label>
+                        <video id="remoteVideoA" autoplay playsinline></video>
+                    </div>
+                </div>
+                <div class="status-bar">
+                    <div class="status-item">
+                        <span class="status-dot" id="statusA-ice"></span>
+                        <span>ICE: <span id="iceStateA">new</span></span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-dot" id="statusA-conn"></span>
+                        <span>連線: <span id="connStateA">new</span></span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-dot" id="statusA-signal"></span>
+                        <span>信令: <span id="signalStateA">stable</span></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Peer B -->
+            <div class="video-container peer-b">
+                <h2>🔴 Peer B (接收方 / Callee)</h2>
+                <div class="video-grid">
+                    <div class="video-wrapper">
+                        <label>📹 本地視訊</label>
+                        <video id="localVideoB" autoplay muted playsinline></video>
+                    </div>
+                    <div class="video-wrapper">
+                        <label>📺 來自 Peer A</label>
+                        <video id="remoteVideoB" autoplay playsinline></video>
+                    </div>
+                </div>
+                <div class="status-bar">
+                    <div class="status-item">
+                        <span class="status-dot" id="statusB-ice"></span>
+                        <span>ICE: <span id="iceStateB">new</span></span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-dot" id="statusB-conn"></span>
+                        <span>連線: <span id="connStateB">new</span></span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-dot" id="statusB-signal"></span>
+                        <span>信令: <span id="signalStateB">stable</span></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 日誌區域 -->
+        <div class="log-section">
+            <h3>
+                📜 連線日誌
+                <button onclick="toggleSdpPreview()" class="secondary">顯示/隱藏 SDP</button>
+            </h3>
+            <div id="log"></div>
+            
+            <div class="sdp-preview" id="sdpPreview">
+                <h4>📄 最後交換的 SDP</h4>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div>
+                        <p style="color: #00d4ff; margin-bottom: 5px; font-size: 12px;">Offer SDP:</p>
+                        <div class="sdp-content" id="offerSdp">尚無資料</div>
+                    </div>
+                    <div>
+                        <p style="color: #ff6b6b; margin-bottom: 5px; font-size: 12px;">Answer SDP:</p>
+                        <div class="sdp-content" id="answerSdp">尚無資料</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 說明 -->
+        <div class="info-box">
+            <h4>💡 這個範例展示什麼？</h4>
+            <p>
+                這個範例在<strong>同一個頁面</strong>建立兩個 <code>RTCPeerConnection</code>，
+                模擬真實世界中兩個瀏覽器之間的連線。SDP 和 ICE Candidate 的交換
+                透過 JavaScript 變數直接傳遞（模擬 Signaling Server 的工作）。
+                <br><br>
+                <strong>關鍵觀察點：</strong><br>
+                1. <code>createOffer()</code> 產生的 SDP 包含 Peer A 支援的編碼格式<br>
+                2. <code>createAnswer()</code> 產生的 SDP 是 Peer B 對 Offer 的回應<br>
+                3. ICE Candidate 是網路路徑資訊，兩邊都要互相加入對方的 Candidate
+            </p>
+        </div>
+    </div>
+
+    <script>
+        // ========== 全域變數 ==========
+        let localStreamA = null;
+        let localStreamB = null;
+        let peerConnectionA = null;
+        let peerConnectionB = null;
+        let stepMode = false;
+        let currentStep = 0;
+
+        const configuration = {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' }
+            ]
+        };
+
+        // ========== 日誌函數 ==========
+        function log(message, type = 'system', peer = '') {
+            const logDiv = document.getElementById('log');
+            const time = new Date().toLocaleTimeString('zh-TW', { 
+                hour12: false, 
+                hour: '2-digit', 
+                minute: '2-digit', 
+                second: '2-digit',
+                fractionalSecondDigits: 3 
+            });
+            
+            let prefix = '';
+            let className = `log-${type}`;
+            
+            if (peer === 'A') {
+                prefix = '🔵 [Peer A] ';
+                className = 'log-peer-a';
+            } else if (peer === 'B') {
+                prefix = '🔴 [Peer B] ';
+                className = 'log-peer-b';
+            }
+            
+            if (type === 'success') className = 'log-success';
+            if (type === 'warning') className = 'log-warning';
+            if (type === 'error') className = 'log-error';
+            if (type === 'sdp') className = 'log-sdp';
+            if (type === 'ice') className = 'log-ice';
+            
+            logDiv.innerHTML += `<div class="${className}">[${time}] ${prefix}${message}</div>`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        // ========== 時間軸控制 ==========
+        function setTimelineStep(stepId, status) {
+            const step = document.getElementById(stepId);
+            step.classList.remove('active', 'done');
+            if (status === 'active') step.classList.add('active');
+            if (status === 'done') step.classList.add('done');
+        }
+
+        function updateStatusDot(elementId, state) {
+            const dot = document.getElementById(elementId);
+            dot.classList.remove('connected', 'connecting', 'failed');
+            
+            if (['connected', 'completed'].includes(state)) {
+                dot.classList.add('connected');
+            } else if (['checking', 'connecting', 'have-local-offer', 'have-remote-offer'].includes(state)) {
+                dot.classList.add('connecting');
+            } else if (['failed', 'disconnected', 'closed'].includes(state)) {
+                dot.classList.add('failed');
+            }
+        }
+
+        // ========== 主要流程 ==========
+        async function startConnection() {
+            stepMode = false;
+            document.getElementById('btnStart').disabled = true;
+            document.getElementById('btnStep').disabled = true;
+            
+            try {
+                await executeStep1_GetMedia();
+                await sleep(500);
+                await executeStep2_CreateOffer();
+                await sleep(500);
+                await executeStep3_SendOffer();
+                await sleep(500);
+                await executeStep4_CreateAnswer();
+                await sleep(500);
+                await executeStep5_SendAnswer();
+                // ICE 交換會自動進行
+            } catch (error) {
+                log(`❌ 連線失敗: ${error.message}`, 'error');
+            }
+        }
+
+        async function stepByStep() {
+            stepMode = true;
+            currentStep++;
+            
+            try {
+                switch (currentStep) {
+                    case 1:
+                        await executeStep1_GetMedia();
+                        break;
+                    case 2:
+                        await executeStep2_CreateOffer();
+                        break;
+                    case 3:
+                        await executeStep3_SendOffer();
+                        break;
+                    case 4:
+                        await executeStep4_CreateAnswer();
+                        break;
+                    case 5:
+                        await executeStep5_SendAnswer();
+                        document.getElementById('btnStep').disabled = true;
+                        break;
+                    default:
+                        log('所有步驟已完成', 'success');
+                }
+            } catch (error) {
+                log(`❌ 步驟 ${currentStep} 失敗: ${error.message}`, 'error');
+            }
+        }
+
+        // ========== Step 1: 取得媒體 ==========
+        async function executeStep1_GetMedia() {
+            log('═══════════ Step 1: 取得媒體 ═══════════', 'warning');
+            setTimelineStep('tl-media', 'active');
+
+            // Peer A 取得媒體
+            log('正在取得攝影機權限...', 'system', 'A');
+            localStreamA = await navigator.mediaDevices.getUserMedia({
+                video: true,
+                audio: true
+            });
+            document.getElementById('localVideoA').srcObject = localStreamA;
+            log('✅ 媒體取得成功', 'success', 'A');
+
+            // Peer B 取得媒體（實際應用中這是另一台電腦）
+            log('正在取得攝影機權限...', 'system', 'B');
+            // 注意：在同一頁面，我們使用同一個 stream 的複製
+            // 實際應用中，這會是完全獨立的媒體流
+            localStreamB = await navigator.mediaDevices.getUserMedia({
+                video: true,
+                audio: true
+            });
+            document.getElementById('localVideoB').srcObject = localStreamB;
+            log('✅ 媒體取得成功', 'success', 'B');
+
+            // 初始化 PeerConnection
+            initializePeerConnections();
+            
+            setTimelineStep('tl-media', 'done');
+            log('✅ 兩個 Peer 都已取得本地媒體', 'success');
+        }
+
+        // ========== 初始化 PeerConnection ==========
+        function initializePeerConnections() {
+            log('正在建立 RTCPeerConnection...', 'system');
+
+            // ===== Peer A =====
+            peerConnectionA = new RTCPeerConnection(configuration);
+            
+            // 加入本地媒體軌道
+            localStreamA.getTracks().forEach(track => {
+                peerConnectionA.addTrack(track, localStreamA);
+            });
+            log('已加入本地媒體軌道', 'system', 'A');
+
+            // 監聽遠端軌道
+            peerConnectionA.ontrack = (event) => {
+                log('📺 收到來自 Peer B 的媒體軌道！', 'success', 'A');
+                document.getElementById('remoteVideoA').srcObject = event.streams[0];
+            };
+
+            // 監聽 ICE Candidate
+            peerConnectionA.onicecandidate = async (event) => {
+                if (event.candidate) {
+                    log(`🧊 產生 ICE Candidate`, 'ice', 'A');
+                    // 直接傳給 Peer B（模擬 Signaling）
+                    try {
+                        await peerConnectionB.addIceCandidate(event.candidate);
+                        log(`🧊 已接收並加入來自 Peer A 的 ICE Candidate`, 'ice', 'B');
+                    } catch (e) {
+                        // 可能 remote description 還沒設定，稍後重試
+                    }
+                } else {
+                    log('🧊 ICE Candidate 收集完成', 'ice', 'A');
+                }
+            };
+
+            // 監聽狀態變化
+            peerConnectionA.oniceconnectionstatechange = () => {
+                const state = peerConnectionA.iceConnectionState;
+                document.getElementById('iceStateA').textContent = state;
+                updateStatusDot('statusA-ice', state);
+                log(`ICE 狀態: ${state}`, 'ice', 'A');
+                
+                if (state === 'connected') {
+                    setTimelineStep('tl-connected', 'done');
+                    log('🎉 P2P 連線成功建立！', 'success');
+                }
+            };
+
+            peerConnectionA.onconnectionstatechange = () => {
+                const state = peerConnectionA.connectionState;
+                document.getElementById('connStateA').textContent = state;
+                updateStatusDot('statusA-conn', state);
+            };
+
+            peerConnectionA.onsignalingstatechange = () => {
+                const state = peerConnectionA.signalingState;
+                document.getElementById('signalStateA').textContent = state;
+                updateStatusDot('statusA-signal', state);
+            };
+
+            // ===== Peer B =====
+            peerConnectionB = new RTCPeerConnection(configuration);
+            
+            localStreamB.getTracks().forEach(track => {
+                peerConnectionB.addTrack(track, localStreamB);
+            });
+            log('已加入本地媒體軌道', 'system', 'B');
+
+            peerConnectionB.ontrack = (event) => {
+                log('📺 收到來自 Peer A 的媒體軌道！', 'success', 'B');
+                document.getElementById('remoteVideoB').srcObject = event.streams[0];
+            };
+
+            peerConnectionB.onicecandidate = async (event) => {
+                if (event.candidate) {
+                    log(`🧊 產生 ICE Candidate`, 'ice', 'B');
+                    try {
+                        await peerConnectionA.addIceCandidate(event.candidate);
+                        log(`🧊 已接收並加入來自 Peer B 的 ICE Candidate`, 'ice', 'A');
+                    } catch (e) {
+                        // 可能 remote description 還沒設定
+                    }
+                } else {
+                    log('🧊 ICE Candidate 收集完成', 'ice', 'B');
+                    setTimelineStep('tl-ice', 'done');
+                }
+            };
+
+            peerConnectionB.oniceconnectionstatechange = () => {
+                const state = peerConnectionB.iceConnectionState;
+                document.getElementById('iceStateB').textContent = state;
+                updateStatusDot('statusB-ice', state);
+                log(`ICE 狀態: ${state}`, 'ice', 'B');
+            };
+
+            peerConnectionB.onconnectionstatechange = () => {
+                const state = peerConnectionB.connectionState;
+                document.getElementById('connStateB').textContent = state;
+                updateStatusDot('statusB-conn', state);
+            };
+
+            peerConnectionB.onsignalingstatechange = () => {
+                const state = peerConnectionB.signalingState;
+                document.getElementById('signalStateB').textContent = state;
+                updateStatusDot('statusB-signal', state);
+            };
+
+            log('✅ 兩個 RTCPeerConnection 建立完成', 'success');
+        }
+
+        // ========== Step 2: 建立 Offer ==========
+        async function executeStep2_CreateOffer() {
+            log('═══════════ Step 2: 建立 Offer ═══════════', 'warning');
+            setTimelineStep('tl-offer', 'active');
+
+            log('呼叫 createOffer()...', 'sdp', 'A');
+            const offer = await peerConnectionA.createOffer();
+            
+            log('Offer SDP 已建立，內容包含:', 'sdp', 'A');
+            log(`  - 類型: ${offer.type}`, 'sdp');
+            log(`  - SDP 長度: ${offer.sdp.length} 字元`, 'sdp');
+            
+            // 顯示 SDP 內容
+            document.getElementById('offerSdp').textContent = offer.sdp;
+
+            log('呼叫 setLocalDescription(offer)...', 'sdp', 'A');
+            await peerConnectionA.setLocalDescription(offer);
+            log('✅ Local Description 已設定', 'success', 'A');
+
+            setTimelineStep('tl-offer', 'done');
+            
+            // 儲存 offer 供下一步使用
+            window.currentOffer = offer;
+        }
+
+        // ========== Step 3: 傳送 Offer 給 Peer B ==========
+        async function executeStep3_SendOffer() {
+            log('═══════════ Step 3: 傳送 Offer ═══════════', 'warning');
+            setTimelineStep('tl-send-offer', 'active');
+
+            log('📤 透過 Signaling 傳送 Offer 給 Peer B...', 'sdp', 'A');
+            log('（實際應用中這會透過 WebSocket 或其他方式傳送）', 'system');
+            
+            await sleep(300); // 模擬網路延遲
+            
+            log('📥 收到來自 Peer A 的 Offer', 'sdp', 'B');
+            log('呼叫 setRemoteDescription(offer)...', 'sdp', 'B');
+            
+            await peerConnectionB.setRemoteDescription(window.currentOffer);
+            log('✅ Remote Description 已設定', 'success', 'B');
+
+            setTimelineStep('tl-send-offer', 'done');
+        }
+
+        // ========== Step 4: 建立 Answer ==========
+        async function executeStep4_CreateAnswer() {
+            log('═══════════ Step 4: 建立 Answer ═══════════', 'warning');
+            setTimelineStep('tl-answer', 'active');
+
+            log('呼叫 createAnswer()...', 'sdp', 'B');
+            const answer = await peerConnectionB.createAnswer();
+            
+            log('Answer SDP 已建立，內容包含:', 'sdp', 'B');
+            log(`  - 類型: ${answer.type}`, 'sdp');
+            log(`  - SDP 長度: ${answer.sdp.length} 字元`, 'sdp');
+            
+            // 顯示 SDP 內容
+            document.getElementById('answerSdp').textContent = answer.sdp;
+
+            log('呼叫 setLocalDescription(answer)...', 'sdp', 'B');
+            await peerConnectionB.setLocalDescription(answer);
+            log('✅ Local Description 已設定', 'success', 'B');
+
+            setTimelineStep('tl-answer', 'done');
+            
+            window.currentAnswer = answer;
+        }
+
+        // ========== Step 5: 傳送 Answer 給 Peer A ==========
+        async function executeStep5_SendAnswer() {
+            log('═══════════ Step 5: 傳送 Answer ═══════════', 'warning');
+            setTimelineStep('tl-send-answer', 'active');
+
+            log('📤 透過 Signaling 傳送 Answer 給 Peer A...', 'sdp', 'B');
+            
+            await sleep(300);
+            
+            log('📥 收到來自 Peer B 的 Answer', 'sdp', 'A');
+            log('呼叫 setRemoteDescription(answer)...', 'sdp', 'A');
+            
+            await peerConnectionA.setRemoteDescription(window.currentAnswer);
+            log('✅ Remote Description 已設定', 'success', 'A');
+
+            setTimelineStep('tl-send-answer', 'done');
+            setTimelineStep('tl-ice', 'active');
+            
+            log('═══════════ Step 6: ICE 交換 ═══════════', 'warning');
+            log('ICE Candidates 正在自動交換中...', 'ice');
+            log('（Trickle ICE: Candidates 產生後立即傳送）', 'system');
+        }
+
+        // ========== 重置 ==========
+        function resetAll() {
+            // 關閉連線
+            if (peerConnectionA) {
+                peerConnectionA.close();
+                peerConnectionA = null;
+            }
+            if (peerConnectionB) {
+                peerConnectionB.close();
+                peerConnectionB = null;
+            }
+
+            // 停止媒體
+            if (localStreamA) {
+                localStreamA.getTracks().forEach(track => track.stop());
+                localStreamA = null;
+            }
+            if (localStreamB) {
+                localStreamB.getTracks().forEach(track => track.stop());
+                localStreamB = null;
+            }
+
+            // 清除視訊
+            document.getElementById('localVideoA').srcObject = null;
+            document.getElementById('remoteVideoA').srcObject = null;
+            document.getElementById('localVideoB').srcObject = null;
+            document.getElementById('remoteVideoB').srcObject = null;
+
+            // 重置狀態
+            ['A', 'B'].forEach(peer => {
+                document.getElementById(`iceState${peer}`).textContent = 'new';
+                document.getElementById(`connState${peer}`).textContent = 'new';
+                document.getElementById(`signalState${peer}`).textContent = 'stable';
+                ['ice', 'conn', 'signal'].forEach(type => {
+                    document.getElementById(`status${peer}-${type}`).classList.remove('connected', 'connecting', 'failed');
+                });
+            });
+
+            // 重置時間軸
+            document.querySelectorAll('.timeline-step').forEach(step => {
+                step.classList.remove('active', 'done');
+            });
+
+            // 重置按鈕
+            document.getElementById('btnStart').disabled = false;
+            document.getElementById('btnStep').disabled = false;
+
+            // 重置步驟
+            currentStep = 0;
+            stepMode = false;
+
+            // 清除 SDP
+            document.getElementById('offerSdp').textContent = '尚無資料';
+            document.getElementById('answerSdp').textContent = '尚無資料';
+
+            // 清除日誌
+            document.getElementById('log').innerHTML = '';
+            
+            log('🔄 已重置所有連線', 'warning');
+        }
+
+        // ========== 輔助函數 ==========
+        function sleep(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        function toggleSdpPreview() {
+            const preview = document.getElementById('sdpPreview');
+            preview.classList.toggle('show');
+        }
+
+        // ========== 頁面載入 ==========
+        window.onload = () => {
+            log('🚀 WebRTC 自動交換範例已載入', 'success');
+            log('👉 點擊「一鍵啟動連線」自動完成所有步驟', 'warning');
+            log('👉 或點擊「逐步執行」一步一步觀察流程', 'warning');
+        };
+    </script>
+</body>
+</html>

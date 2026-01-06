@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebRTC 跨分頁聊天</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            color: #eee;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 10px;
+            font-size: 24px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #888;
+            margin-bottom: 20px;
+            font-size: 13px;
+        }
+
+        /* 身份選擇 */
+        .role-section {
+            background: linear-gradient(135deg, #0f0f1a 0%, #1a1a3e 100%);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 20px;
+            border: 2px solid #444;
+            text-align: center;
+        }
+
+        .role-section h2 {
+            margin-bottom: 15px;
+            font-size: 16px;
+        }
+
+        .role-buttons {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+        }
+
+        .role-btn {
+            padding: 15px 30px;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 16px;
+            transition: all 0.3s ease;
+        }
+
+        .role-btn.peer-a {
+            background: linear-gradient(135deg, #00d4ff 0%, #0099cc 100%);
+            color: #000;
+        }
+
+        .role-btn.peer-b {
+            background: linear-gradient(135deg, #ff6b6b 0%, #cc5555 100%);
+            color: #fff;
+        }
+
+        .role-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+        }
+
+        .role-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* 聊天面板 */
+        .chat-panel {
+            background: linear-gradient(135deg, #0f0f1a 0%, #1a1a3e 100%);
+            border-radius: 16px;
+            padding: 20px;
+            border: 3px solid #444;
+            display: none;
+        }
+
+        .chat-panel.active {
+            display: block;
+        }
+
+        .chat-panel.peer-a {
+            border-color: #00d4ff;
+        }
+
+        .chat-panel.peer-b {
+            border-color: #ff6b6b;
+        }
+
+        .chat-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #333;
+        }
+
+        .chat-header h2 {
+            font-size: 18px;
+        }
+
+        .chat-panel.peer-a .chat-header h2 {
+            color: #00d4ff;
+        }
+
+        .chat-panel.peer-b .chat-header h2 {
+            color: #ff6b6b;
+        }
+
+        .status-badge {
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .status-badge.disconnected {
+            background: #ff6b6b33;
+            color: #ff6b6b;
+        }
+
+        .status-badge.connecting {
+            background: #ffaa0033;
+            color: #ffaa00;
+        }
+
+        .status-badge.connected {
+            background: #00ff8833;
+            color: #00ff88;
+        }
+
+        /* 聊天區域 */
+        .chat-area {
+            background: #0a0a15;
+            border-radius: 12px;
+            height: 350px;
+            overflow-y: auto;
+            padding: 15px;
+            margin-bottom: 15px;
+        }
+
+        .message {
+            margin-bottom: 12px;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.sent {
+            text-align: right;
+        }
+
+        .message.received {
+            text-align: left;
+        }
+
+        .message .bubble {
+            display: inline-block;
+            max-width: 80%;
+            padding: 10px 15px;
+            border-radius: 18px;
+            font-size: 14px;
+            line-height: 1.4;
+        }
+
+        .message.sent .bubble {
+            background: linear-gradient(135deg, #00d4ff 0%, #0099cc 100%);
+            color: #000;
+            border-bottom-right-radius: 4px;
+        }
+
+        .chat-panel.peer-b .message.sent .bubble {
+            background: linear-gradient(135deg, #ff6b6b 0%, #cc5555 100%);
+            color: #fff;
+        }
+
+        .message.received .bubble {
+            background: #2a2a4a;
+            color: #eee;
+            border-bottom-left-radius: 4px;
+        }
+
+        .message .time {
+            font-size: 10px;
+            color: #666;
+            margin-top: 4px;
+        }
+
+        .message.system {
+            text-align: center;
+        }
+
+        .message.system .bubble {
+            background: transparent;
+            color: #888;
+            font-size: 12px;
+            font-style: italic;
+        }
+
+        /* 輸入區域 */
+        .input-area {
+            display: flex;
+            gap: 10px;
+        }
+
+        .input-area input {
+            flex: 1;
+            background: #1a1a3e;
+            border: 2px solid #333;
+            border-radius: 25px;
+            padding: 12px 20px;
+            color: #eee;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        .input-area input:focus {
+            border-color: #00d4ff;
+        }
+
+        .input-area input:disabled {
+            opacity: 0.5;
+        }
+
+        .input-area button {
+            background: linear-gradient(135deg, #00ff88 0%, #00cc66 100%);
+            color: #000;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 14px;
+            transition: all 0.3s ease;
+        }
+
+        .input-area button:hover:not(:disabled) {
+            transform: scale(1.05);
+        }
+
+        .input-area button:disabled {
+            background: #444;
+            cursor: not-allowed;
+        }
+
+        /* 日誌 */
+        .log-section {
+            background: linear-gradient(135deg, #0f0f1a 0%, #1a1a3e 100%);
+            border-radius: 16px;
+            padding: 15px;
+            margin-top: 20px;
+            border: 2px solid #333;
+        }
+
+        .log-section h3 {
+            color: #00ff88;
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+
+        #log {
+            background: #000;
+            border-radius: 8px;
+            padding: 10px;
+            height: 120px;
+            overflow-y: auto;
+            font-family: 'Consolas', monospace;
+            font-size: 11px;
+            line-height: 1.6;
+        }
+
+        .log-info { color: #00d4ff; }
+        .log-success { color: #00ff88; }
+        .log-warning { color: #ffaa00; }
+        .log-error { color: #ff6b6b; }
+
+        /* 說明 */
+        .instructions {
+            background: #1a1a3e;
+            border-left: 4px solid #00ff88;
+            padding: 15px;
+            margin-top: 20px;
+            border-radius: 0 8px 8px 0;
+            font-size: 13px;
+            color: #aaa;
+            line-height: 1.8;
+        }
+
+        .instructions strong {
+            color: #00ff88;
+        }
+
+        .instructions code {
+            background: #000;
+            padding: 2px 6px;
+            border-radius: 4px;
+            color: #00d4ff;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>💬 WebRTC 跨分頁聊天</h1>
+        <p class="subtitle">使用 BroadcastChannel 作為 Signaling，在兩個瀏覽器分頁間建立 P2P 聊天</p>
+
+        <!-- 身份選擇 -->
+        <div class="role-section" id="roleSection">
+            <h2>選擇你的身份</h2>
+            <div class="role-buttons">
+                <button class="role-btn peer-a" onclick="selectRole('A')">
+                    🔵 Peer A (發起方)
+                </button>
+                <button class="role-btn peer-b" onclick="selectRole('B')">
+                    🔴 Peer B (接收方)
+                </button>
+            </div>
+        </div>
+
+        <!-- 聊天面板 -->
+        <div class="chat-panel" id="chatPanel">
+            <div class="chat-header">
+                <h2 id="roleTitle">🔵 Peer A</h2>
+                <span class="status-badge disconnected" id="statusBadge">等待連線</span>
+            </div>
+            <div class="chat-area" id="chatArea">
+                <div class="message system">
+                    <div class="bubble">等待對方加入...</div>
+                </div>
+            </div>
+            <div class="input-area">
+                <input type="text" id="messageInput" placeholder="輸入訊息..." disabled
+                       onkeypress="if(event.key==='Enter') sendMessage()">
+                <button id="sendBtn" onclick="sendMessage()" disabled>發送</button>
+            </div>
+        </div>
+
+        <!-- 日誌 -->
+        <div class="log-section">
+            <h3>📜 連線日誌</h3>
+            <div id="log"></div>
+        </div>
+
+        <!-- 說明 -->
+        <div class="instructions">
+            <strong>📖 使用說明：</strong><br>
+            1. 開啟<strong>兩個瀏覽器分頁</strong>，都載入這個頁面<br>
+            2. 第一個分頁選擇 <code>🔵 Peer A</code>（發起方）<br>
+            3. 第二個分頁選擇 <code>🔴 Peer B</code>（接收方）<br>
+            4. 等待連線建立後即可開始聊天！<br><br>
+            <strong>💡 技術說明：</strong><br>
+            使用 <code>BroadcastChannel</code> API 在分頁間傳遞 SDP 和 ICE Candidate，
+            模擬真實應用中的 Signaling Server。
+        </div>
+    </div>
+
+    <script>
+        // ========== 全域變數 ==========
+        let myRole = null;  // 'A' 或 'B'
+        let peerConnection = null;
+        let dataChannel = null;
+        let signaling = null;  // BroadcastChannel 用於信令
+
+        const configuration = {
+            iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+        };
+
+        // ========== 日誌 ==========
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const time = new Date().toLocaleTimeString();
+            logDiv.innerHTML += `<div class="log-${type}">[${time}] ${message}</div>`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        // ========== 聊天訊息 ==========
+        function addMessage(text, isSent) {
+            const chatArea = document.getElementById('chatArea');
+            const time = new Date().toLocaleTimeString('zh-TW', {
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+            
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${isSent ? 'sent' : 'received'}`;
+            messageDiv.innerHTML = `
+                <div class="bubble">${escapeHtml(text)}</div>
+                <div class="time">${time}</div>
+            `;
+            
+            chatArea.appendChild(messageDiv);
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+
+        function addSystemMessage(text) {
+            const chatArea = document.getElementById('chatArea');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message system';
+            messageDiv.innerHTML = `<div class="bubble">${text}</div>`;
+            chatArea.appendChild(messageDiv);
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function updateStatus(status, text) {
+            const badge = document.getElementById('statusBadge');
+            badge.textContent = text;
+            badge.className = `status-badge ${status}`;
+        }
+
+        // ========== 選擇身份 ==========
+        function selectRole(role) {
+            myRole = role;
+            
+            // 更新 UI
+            document.getElementById('roleSection').style.display = 'none';
+            document.getElementById('chatPanel').classList.add('active');
+            document.getElementById('chatPanel').classList.add(role === 'A' ? 'peer-a' : 'peer-b');
+            document.getElementById('roleTitle').textContent = role === 'A' ? '🔵 Peer A (發起方)' : '🔴 Peer B (接收方)';
+            
+            log(`你選擇了 Peer ${role}`, 'success');
+            
+            // 初始化 Signaling Channel
+            initSignaling();
+            
+            // 初始化 PeerConnection
+            initPeerConnection();
+            
+            // 如果是 Peer A，建立 DataChannel 並發起連線
+            if (role === 'A') {
+                createDataChannel();
+                // 廣播：我是 Peer A，我準備好了
+                signaling.postMessage({ type: 'peer-ready', from: 'A' });
+                log('等待 Peer B 加入...', 'warning');
+            } else {
+                // Peer B 廣播：我準備好了
+                signaling.postMessage({ type: 'peer-ready', from: 'B' });
+                log('等待 Peer A 發起連線...', 'warning');
+            }
+        }
+
+        // ========== 初始化 Signaling (BroadcastChannel) ==========
+        function initSignaling() {
+            // 使用 BroadcastChannel 在同源的不同分頁間通訊
+            signaling = new BroadcastChannel('webrtc-signaling');
+            
+            signaling.onmessage = async (event) => {
+                const message = event.data;
+                
+                // 忽略自己發送的訊息
+                if (message.from === myRole) return;
+                
+                switch (message.type) {
+                    case 'peer-ready':
+                        log(`Peer ${message.from} 已加入`, 'success');
+                        // 如果我是 A 且 B 加入了，開始建立連線
+                        if (myRole === 'A' && message.from === 'B') {
+                            await createOffer();
+                        }
+                        break;
+                        
+                    case 'offer':
+                        log('收到 Offer SDP', 'info');
+                        await handleOffer(message.sdp);
+                        break;
+                        
+                    case 'answer':
+                        log('收到 Answer SDP', 'info');
+                        await handleAnswer(message.sdp);
+                        break;
+                        
+                    case 'ice-candidate':
+                        log('收到 ICE Candidate', 'info');
+                        await handleIceCandidate(message.candidate);
+                        break;
+                }
+            };
+            
+            log('Signaling Channel 已建立 (BroadcastChannel)', 'info');
+        }
+
+        // ========== 初始化 PeerConnection ==========
+        function initPeerConnection() {
+            peerConnection = new RTCPeerConnection(configuration);
+            
+            // 監聽 ICE Candidate
+            peerConnection.onicecandidate = (event) => {
+                if (event.candidate) {
+                    log('產生 ICE Candidate，傳送給對方', 'info');
+                    signaling.postMessage({
+                        type: 'ice-candidate',
+                        candidate: event.candidate,
+                        from: myRole
+                    });
+                }
+            };
+            
+            // 監聽連線狀態
+            peerConnection.oniceconnectionstatechange = () => {
+                const state = peerConnection.iceConnectionState;
+                log(`ICE 連線狀態: ${state}`, 'info');
+                
+                if (state === 'connected') {
+                    updateStatus('connected', '已連線');
+                    log('🎉 P2P 連線成功！', 'success');
+                } else if (state === 'disconnected' || state === 'failed') {
+                    updateStatus('disconnected', '連線中斷');
+                }
+            };
+            
+            // Peer B：監聽 DataChannel
+            peerConnection.ondatachannel = (event) => {
+                log('收到 DataChannel', 'success');
+                dataChannel = event.channel;
+                setupDataChannel();
+            };
+            
+            log('PeerConnection 已建立', 'info');
+        }
+
+        // ========== Peer A：建立 DataChannel ==========
+        function createDataChannel() {
+            dataChannel = peerConnection.createDataChannel('chat', {
+                ordered: true
+            });
+            setupDataChannel();
+            log('DataChannel 已建立', 'info');
+        }
+
+        // ========== 設定 DataChannel 事件 ==========
+        function setupDataChannel() {
+            dataChannel.onopen = () => {
+                log('DataChannel 已開啟！', 'success');
+                updateStatus('connected', '已連線');
+                addSystemMessage('🎉 連線成功！可以開始聊天了');
+                
+                // 啟用輸入
+                document.getElementById('messageInput').disabled = false;
+                document.getElementById('sendBtn').disabled = false;
+                document.getElementById('messageInput').focus();
+            };
+            
+            dataChannel.onclose = () => {
+                log('DataChannel 已關閉', 'warning');
+                updateStatus('disconnected', '已斷線');
+                addSystemMessage('連線已關閉');
+                
+                document.getElementById('messageInput').disabled = true;
+                document.getElementById('sendBtn').disabled = true;
+            };
+            
+            dataChannel.onmessage = (event) => {
+                log(`收到訊息: "${event.data}"`, 'info');
+                addMessage(event.data, false);
+            };
+        }
+
+        // ========== Peer A：建立 Offer ==========
+        async function createOffer() {
+            try {
+                updateStatus('connecting', '連線中...');
+                log('建立 Offer...', 'info');
+                
+                const offer = await peerConnection.createOffer();
+                await peerConnection.setLocalDescription(offer);
+                
+                log('傳送 Offer SDP', 'info');
+                signaling.postMessage({
+                    type: 'offer',
+                    sdp: offer,
+                    from: myRole
+                });
+            } catch (error) {
+                log(`建立 Offer 失敗: ${error.message}`, 'error');
+            }
+        }
+
+        // ========== Peer B：處理 Offer 並建立 Answer ==========
+        async function handleOffer(offer) {
+            try {
+                updateStatus('connecting', '連線中...');
+                
+                await peerConnection.setRemoteDescription(new RTCSessionDescription(offer));
+                log('已設定遠端 Offer', 'info');
+                
+                const answer = await peerConnection.createAnswer();
+                await peerConnection.setLocalDescription(answer);
+                
+                log('傳送 Answer SDP', 'info');
+                signaling.postMessage({
+                    type: 'answer',
+                    sdp: answer,
+                    from: myRole
+                });
+            } catch (error) {
+                log(`處理 Offer 失敗: ${error.message}`, 'error');
+            }
+        }
+
+        // ========== Peer A：處理 Answer ==========
+        async function handleAnswer(answer) {
+            try {
+                await peerConnection.setRemoteDescription(new RTCSessionDescription(answer));
+                log('已設定遠端 Answer', 'success');
+            } catch (error) {
+                log(`處理 Answer 失敗: ${error.message}`, 'error');
+            }
+        }
+
+        // ========== 處理 ICE Candidate ==========
+        async function handleIceCandidate(candidate) {
+            try {
+                await peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+                log('已加入 ICE Candidate', 'info');
+            } catch (error) {
+                log(`加入 ICE Candidate 失敗: ${error.message}`, 'error');
+            }
+        }
+
+        // ========== 發送訊息 ==========
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const text = input.value.trim();
+            
+            if (!text || !dataChannel || dataChannel.readyState !== 'open') return;
+            
+            dataChannel.send(text);
+            log(`發送訊息: "${text}"`, 'info');
+            addMessage(text, true);
+            input.value = '';
+        }
+
+        // ========== 頁面載入 ==========
+        window.onload = () => {
+            log('頁面已載入，請選擇身份', 'success');
+        };
+
+        // ========== 頁面關閉時清理 ==========
+        window.onbeforeunload = () => {
+            if (dataChannel) dataChannel.close();
+            if (peerConnection) peerConnection.close();
+            if (signaling) signaling.close();
+        };
+    </script>
+</body>
+</html>
